@@ -16,6 +16,13 @@ Preferred named-flag form:
 cargo run -- --rate 20 --hours 8
 ```
 
+Hours default to 8 per day when omitted, in both named and positional forms:
+
+```bash
+cargo run -- --rate 20
+cargo run -- 20
+```
+
 Multi-rate with shared hours:
 
 ```bash

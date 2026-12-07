@@ -32,7 +32,7 @@ struct CliArgs {
     /// Hourly rates, separated by commas (use a dot for decimals)
     #[arg(long, value_name = "RATE[,RATE...]", allow_hyphen_values = true)]
     rate: Option<String>,
-    /// Whole hours worked per day, from 0 to 24
+    /// Whole hours worked per day, from 0 to 24 (default: 8)
     #[arg(long = "hours", value_name = "HOURS_PER_DAY")]
     hours_per_day: Option<u8>,
     /// Output format
@@ -132,9 +132,7 @@ where
     let hours_per_day = parsed
         .hours_per_day
         .or(parsed.positional_hours_per_day)
-        .ok_or_else(|| {
-            "either --hours <HOURS_PER_DAY> or positional <HOURS_PER_DAY> is required".to_string()
-        })?;
+        .unwrap_or(8);
     if hours_per_day > 24 {
         return Err("hours_per_day must be between 0 and 24".to_string());
     }
@@ -670,9 +668,14 @@ mod tests {
     }
 
     #[test]
-    fn parse_rejects_missing_hours_with_named_args() {
-        let err = parse_args(["--rate".to_string(), "20,25".to_string()]).unwrap_err();
-        assert!(err
-            .contains("either --hours <HOURS_PER_DAY> or positional <HOURS_PER_DAY> is required"));
+    fn parse_defaults_hours_to_eight() {
+        for args in [vec!["--rate", "20,25"], vec!["20,25"]] {
+            let action = parse_args(args.into_iter().map(str::to_string)).unwrap();
+            let CliAction::Calculate { inputs, .. } = action else {
+                panic!("expected calculation");
+            };
+            assert_eq!(inputs.len(), 2);
+            assert!(inputs.iter().all(|input| input.hours_per_day == 8));
+        }
     }
 }

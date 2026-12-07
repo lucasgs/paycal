@@ -25,6 +25,24 @@ fn temp_output_path(extension: &str) -> String {
 }
 
 #[test]
+fn omitted_hours_default_to_eight_and_explicit_hours_take_precedence() {
+    for (args, hours) in [
+        (vec!["--rate", "20"], 8),
+        (vec!["20"], 8),
+        (vec!["--rate", "20", "--hours", "6"], 6),
+        (vec!["20", "6"], 6),
+        (vec!["--rate", "20", "--hours", "0"], 0),
+    ] {
+        let mut args = args;
+        args.extend(["--format", "json"]);
+        let output = run_paycal(&args);
+        assert!(output.status.success(), "{args:?}: {output:?}");
+        let payload: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(payload["metadata"]["hours_per_day"], hours);
+    }
+}
+
+#[test]
 fn version_flags_succeed_without_calculation_arguments() {
     for flag in ["--version", "-V"] {
         let output = run_paycal(&[flag]);
