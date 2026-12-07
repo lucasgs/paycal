@@ -54,6 +54,13 @@ fn main() -> ExitCode {
                 ),
             };
 
+            let rendered = match rendered {
+                Ok(rendered) => rendered,
+                Err(message) => {
+                    eprintln!("Error: {message}");
+                    return ExitCode::from(1);
+                }
+            };
             match output_result(output.as_deref(), &rendered) {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(message) => {
@@ -86,9 +93,9 @@ fn render_table(
     currency: Option<&str>,
     sort: Option<SortBy>,
     locale: &NumberLocale,
-) -> String {
+) -> Result<String, String> {
     let headers = ["Rate", "Weekly", "Monthly", "Yearly"];
-    let sorted_inputs = sorted_inputs(inputs, schedule, sort);
+    let sorted_inputs = sorted_inputs(inputs, schedule, sort)?;
     let rows: Vec<[String; 4]> = sorted_inputs
         .iter()
         .map(|(input, result)| {
@@ -112,7 +119,7 @@ fn render_table(
     }
 
     push_border(&mut output, &widths);
-    output
+    Ok(output)
 }
 
 fn render_csv(
@@ -122,9 +129,9 @@ fn render_csv(
     sort: Option<SortBy>,
     generated_at_unix_seconds: u64,
     locale: &NumberLocale,
-) -> String {
+) -> Result<String, String> {
     let mut output = String::new();
-    let sorted_inputs = sorted_inputs(inputs, schedule, sort);
+    let sorted_inputs = sorted_inputs(inputs, schedule, sort)?;
     let metadata = ExportMetadata::new(
         inputs,
         OutputFormat::Csv,
@@ -173,7 +180,7 @@ fn render_csv(
         ]));
     }
 
-    output
+    Ok(output)
 }
 
 fn render_json(
@@ -183,8 +190,8 @@ fn render_json(
     sort: Option<SortBy>,
     generated_at_unix_seconds: u64,
     locale: &NumberLocale,
-) -> String {
-    let sorted_inputs = sorted_inputs(inputs, schedule, sort);
+) -> Result<String, String> {
+    let sorted_inputs = sorted_inputs(inputs, schedule, sort)?;
     let rows: Vec<JsonRow> = sorted_inputs
         .into_iter()
         .map(|(input, result)| JsonRow::from(input, result, currency, locale))
@@ -204,28 +211,33 @@ fn render_json(
         results: rows,
     };
 
-    format!(
+    Ok(format!(
         "{}\n",
         serde_json::to_string_pretty(&payload).expect("json serialization should succeed")
-    )
+    ))
 }
 
 fn sorted_inputs(
     inputs: &[PayInput],
     schedule: WorkSchedule,
     sort: Option<SortBy>,
-) -> Vec<(PayInput, PayBreakdown)> {
+) -> Result<Vec<(PayInput, PayBreakdown)>, String> {
     let mut rows: Vec<(PayInput, PayBreakdown)> = inputs
         .iter()
         .copied()
-        .map(|input| (input, input.calculate_with_schedule(schedule)))
-        .collect();
+        .map(|input| {
+            input
+                .calculate_with_schedule(schedule)
+                .map(|result| (input, result))
+                .map_err(|message| format!("cannot calculate rate {}: {message}", input.rate))
+        })
+        .collect::<Result<_, _>>()?;
 
     if let Some(sort) = sort {
         rows.sort_by(|left, right| compare_rows(left, right, sort));
     }
 
-    rows
+    Ok(rows)
 }
 
 fn compare_rows(

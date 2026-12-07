@@ -2,6 +2,10 @@
 
 CLI pay calculator.
 
+Calculations that exceed the supported decimal range return an error without
+printing partial results or overwriting the output file. Library calculation
+methods return a `Result` so callers can handle arithmetic errors.
+
 ## Installation
 
 First, install [Rust](https://www.rust-lang.org/tools/install).

@@ -25,6 +25,70 @@ fn temp_output_path(extension: &str) -> String {
 }
 
 #[test]
+fn arithmetic_overflow_returns_errors_without_partial_output() {
+    let max = "79228162514264337593543950335";
+    let cases = [
+        (
+            vec!["--rate", "1", "--days-per-week", max],
+            "hours per week",
+        ),
+        (vec!["--rate", max], "weekly pay"),
+        (
+            vec!["--rate", max, "--hours", "1", "--days-per-week", "1"],
+            "yearly pay",
+        ),
+        (
+            vec![
+                "--rate",
+                max,
+                "--hours",
+                "1",
+                "--days-per-week",
+                "1",
+                "--weeks-per-year",
+                "1",
+                "--months-per-year",
+                "0.1",
+            ],
+            "monthly pay",
+        ),
+    ];
+    for (args, stage) in cases {
+        for format in ["table", "csv", "json"] {
+            let mut args = args.clone();
+            args.extend(["--format", format]);
+            let output = run_paycal(&args);
+            assert_eq!(output.status.code(), Some(1), "{args:?}: {output:?}");
+            assert!(output.stdout.is_empty());
+            let stderr = String::from_utf8(output.stderr).unwrap();
+            assert!(stderr.contains(stage), "{stderr}");
+            assert!(stderr.contains("supported numeric range"), "{stderr}");
+            assert!(!stderr.contains("panicked"), "{stderr}");
+        }
+    }
+}
+
+#[test]
+fn overflow_preserves_existing_output_file() {
+    let path = temp_output_path("json");
+    fs::write(&path, "existing report").unwrap();
+    let output = run_paycal(&[
+        "--rate",
+        "20,79228162514264337593543950335",
+        "--format",
+        "json",
+        "--sort",
+        "yearly",
+        "--output",
+        &path,
+    ]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stdout.is_empty());
+    assert_eq!(fs::read_to_string(&path).unwrap(), "existing report");
+    fs::remove_file(path).unwrap();
+}
+
+#[test]
 fn omitted_hours_default_to_eight_and_explicit_hours_take_precedence() {
     for (args, hours) in [
         (vec!["--rate", "20"], 8),
