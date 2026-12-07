@@ -29,32 +29,42 @@ pub enum SortBy {
     after_help = "Examples:\n  paycal --rate 20 --hours 8\n  paycal --rate 20,25,30 --hours 8\n  paycal --rate 20,25 --hours 8 --currency USD\n  paycal --rate 1234.56 --hours 8 --locale de-DE\n  paycal --rate 20,25 --hours 8 --sort yearly\n  paycal --rate 20,25 --hours 8 --days-per-week 4 --weeks-per-year 48 --months-per-year 12\n  paycal --rate 20,25 --hours 8 --format csv\n  paycal --rate 20,25 --hours 8 --format json\n  paycal 20,25 8\n  cargo run -- --rate 20,25,30 --hours 8"
 )]
 struct CliArgs {
+    /// Hourly rates, separated by commas (use a dot for decimals)
     #[arg(long, value_name = "RATE[,RATE...]", allow_hyphen_values = true)]
     rate: Option<String>,
+    /// Whole hours worked per day, from 0 to 24
     #[arg(long = "hours", value_name = "HOURS_PER_DAY")]
     hours_per_day: Option<u8>,
+    /// Output format
     #[arg(long, value_enum, default_value_t = OutputFormat::Table)]
     format: OutputFormat,
+    /// Currency label or symbol to display; does not convert amounts
     #[arg(long, value_name = "CURRENCY")]
     currency: Option<String>,
+    /// Number formatting locale, e.g. en-US or de-DE (defaults to environment)
     #[arg(long, value_name = "LOCALE")]
     locale: Option<String>,
+    /// Write output to a file instead of stdout
     #[arg(long, value_name = "FILE")]
     output: Option<String>,
+    /// Sort rows in ascending order by this field
     #[arg(long, value_enum, value_name = "FIELD")]
     sort: Option<SortBy>,
+    /// Working days per week (default: 5; positive decimals accepted)
     #[arg(
         long = "days-per-week",
         value_name = "DAYS",
         allow_hyphen_values = true
     )]
     days_per_week: Option<Decimal>,
+    /// Working weeks per year (default: 52; positive decimals accepted)
     #[arg(
         long = "weeks-per-year",
         value_name = "WEEKS",
         allow_hyphen_values = true
     )]
     weeks_per_year: Option<Decimal>,
+    /// Months per year (default: 12; positive decimals accepted)
     #[arg(
         long = "months-per-year",
         value_name = "MONTHS",
@@ -80,6 +90,7 @@ struct CliArgs {
 #[derive(Debug, Clone, PartialEq)]
 pub enum CliAction {
     Help,
+    Version,
     Calculate {
         inputs: Vec<PayInput>,
         schedule: WorkSchedule,
@@ -109,6 +120,7 @@ where
     let parsed = match CliArgs::try_parse_from(argv) {
         Ok(parsed) => parsed,
         Err(error) if error.kind() == ErrorKind::DisplayHelp => return Ok(CliAction::Help),
+        Err(error) if error.kind() == ErrorKind::DisplayVersion => return Ok(CliAction::Version),
         Err(error) => return Err(error.to_string().trim().to_string()),
     };
 

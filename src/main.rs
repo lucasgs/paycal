@@ -13,6 +13,10 @@ use serde::Serialize;
 
 fn main() -> ExitCode {
     match read_args() {
+        Ok(CliAction::Version) => {
+            println!("paycal {}", env!("CARGO_PKG_VERSION"));
+            ExitCode::SUCCESS
+        }
         Ok(CliAction::Help) => {
             println!("{}", usage());
             ExitCode::SUCCESS

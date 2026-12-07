@@ -25,6 +25,77 @@ fn temp_output_path(extension: &str) -> String {
 }
 
 #[test]
+fn version_flags_succeed_without_calculation_arguments() {
+    for flag in ["--version", "-V"] {
+        let output = run_paycal(&[flag]);
+        assert!(output.status.success(), "{flag}: {:?}", output);
+        assert!(output.stderr.is_empty());
+        assert_eq!(
+            String::from_utf8(output.stdout).unwrap(),
+            format!("paycal {}\n", env!("CARGO_PKG_VERSION"))
+        );
+    }
+}
+
+#[test]
+fn every_help_example_runs_successfully() {
+    let help = run_paycal(&["--help"]);
+    let help = String::from_utf8(help.stdout).unwrap();
+    let mut count = 0;
+    for line in help.lines() {
+        if let Some(args) = line.trim().strip_prefix("paycal ") {
+            let output = run_paycal(&args.split_whitespace().collect::<Vec<_>>());
+            assert!(output.status.success(), "{line}: {:?}", output);
+            count += 1;
+        }
+    }
+    assert!(count >= 9);
+}
+
+#[test]
+fn all_calculation_options_work_together() {
+    for sort in ["rate", "weekly", "monthly", "yearly"] {
+        let path = temp_output_path("json");
+        let output = run_paycal(&[
+            "--rate",
+            "25,20",
+            "--hours",
+            "8",
+            "--format",
+            "json",
+            "--currency",
+            "USD",
+            "--locale",
+            "de-DE",
+            "--output",
+            &path,
+            "--sort",
+            sort,
+            "--days-per-week",
+            "4",
+            "--weeks-per-year",
+            "48",
+            "--months-per-year",
+            "12",
+        ]);
+        assert!(output.status.success(), "{sort}: {:?}", output);
+        assert!(output.stdout.is_empty());
+        assert!(output.stderr.is_empty());
+        let payload: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        fs::remove_file(path).unwrap();
+        assert_eq!(payload["metadata"]["sort"], sort);
+        assert_eq!(payload["schedule"]["days_per_week"], "4,00");
+        assert_eq!(payload["schedule"]["weeks_per_year"], "48,00");
+        assert_eq!(payload["schedule"]["months_per_year"], "12,00");
+        assert_eq!(payload["results"][0]["rate"], "USD 20,00");
+        assert_eq!(payload["results"][0]["weekly"], "USD 640,00");
+        assert_eq!(payload["results"][0]["monthly"], "USD 2.560,00");
+        assert_eq!(payload["results"][0]["yearly"], "USD 30.720,00");
+    }
+}
+
+#[test]
 fn help_output_succeeds() {
     let output = run_paycal(&["--help"]);
 
