@@ -25,6 +25,96 @@ fn temp_output_path(extension: &str) -> String {
 }
 
 #[test]
+fn exports_preserve_inputs_and_round_pay_with_midpoint_to_even() {
+    let args = [
+        "--rate",
+        "1.005,1.015",
+        "--hours",
+        "1",
+        "--days-per-week",
+        "1",
+        "--weeks-per-year",
+        "1",
+        "--months-per-year",
+        "1.00001",
+    ];
+    let mut json_args = args.to_vec();
+    json_args.extend(["--format", "json", "--currency", "USD", "--locale", "de-DE"]);
+    let output = run_paycal(&json_args);
+    assert!(output.status.success());
+    let payload: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(payload["metadata"]["schema_version"], 1);
+    assert_eq!(payload["schedule"]["months_per_year"], "1.00001");
+    assert_eq!(payload["results"][0]["rate"], "1.005");
+    assert_eq!(payload["results"][0]["weekly"], "1.00");
+    assert_eq!(payload["results"][1]["weekly"], "1.02");
+    let mut csv_args = args.to_vec();
+    csv_args.extend(["--format", "csv", "--currency", "€", "--locale", "fr-FR"]);
+    let output = run_paycal(&csv_args);
+    assert!(output.status.success());
+    let csv = String::from_utf8(output.stdout).unwrap();
+    assert!(csv.starts_with("schema_version,1\n"));
+    assert!(csv.contains("months_per_year,1.00001\n"));
+    assert!(csv.contains("1.005,1.00,1.00,1.00\n"));
+    assert!(csv.contains("1.015,1.02,1.01,1.02\n"));
+}
+
+#[test]
+fn duplicate_inputs_are_rejected_instead_of_silently_overridden() {
+    for args in [
+        vec!["20", "--rate", "25"],
+        vec!["20", "8", "--hours", "6"],
+        vec!["20", "8", "5", "--days-per-week", "4"],
+        vec!["20", "8", "5", "52", "--weeks-per-year", "48"],
+        vec!["20", "8", "5", "52", "12", "--months-per-year", "13"],
+        vec!["--rate", "20", "--rate", "25"],
+        vec!["20", "--hours", "8", "--hours", "6"],
+    ] {
+        let output = run_paycal(&args);
+        assert!(!output.status.success(), "{args:?}");
+        assert!(output.stdout.is_empty());
+        assert!(String::from_utf8(output.stderr)
+            .unwrap()
+            .contains("cannot be used"));
+    }
+}
+
+#[test]
+fn unknown_options_and_missing_values_are_not_consumed_as_numbers() {
+    for args in [
+        vec!["--raet", "20"],
+        vec!["20", "--unknown"],
+        vec!["--rate", "--hours", "8"],
+        vec!["20", "--days-per-week", "--format", "json"],
+    ] {
+        let output = run_paycal(&args);
+        assert!(!output.status.success(), "{args:?}");
+        let stderr = String::from_utf8(output.stderr).unwrap();
+        assert!(!stderr.contains("invalid rate"), "{stderr}");
+        assert!(
+            stderr.contains("unexpected argument") || stderr.contains("a value is required"),
+            "{stderr}"
+        );
+    }
+}
+
+#[test]
+fn mixed_arguments_fill_distinct_fields_without_shifting_positions() {
+    let output = run_paycal(&[
+        "20",
+        "--hours",
+        "6",
+        "--days-per-week",
+        "4",
+        "--format",
+        "json",
+    ]);
+    assert!(output.status.success(), "{output:?}");
+    let payload: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(payload["metadata"]["hours_per_day"], 6);
+}
+
+#[test]
 fn arithmetic_overflow_returns_errors_without_partial_output() {
     let max = "79228162514264337593543950335";
     let cases = [
@@ -167,13 +257,13 @@ fn all_calculation_options_work_together() {
             serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
         fs::remove_file(path).unwrap();
         assert_eq!(payload["metadata"]["sort"], sort);
-        assert_eq!(payload["schedule"]["days_per_week"], "4,00");
-        assert_eq!(payload["schedule"]["weeks_per_year"], "48,00");
-        assert_eq!(payload["schedule"]["months_per_year"], "12,00");
-        assert_eq!(payload["results"][0]["rate"], "USD 20,00");
-        assert_eq!(payload["results"][0]["weekly"], "USD 640,00");
-        assert_eq!(payload["results"][0]["monthly"], "USD 2.560,00");
-        assert_eq!(payload["results"][0]["yearly"], "USD 30.720,00");
+        assert_eq!(payload["schedule"]["days_per_week"], "4");
+        assert_eq!(payload["schedule"]["weeks_per_year"], "48");
+        assert_eq!(payload["schedule"]["months_per_year"], "12");
+        assert_eq!(payload["results"][0]["rate"], "20");
+        assert_eq!(payload["results"][0]["weekly"], "640.00");
+        assert_eq!(payload["results"][0]["monthly"], "2560.00");
+        assert_eq!(payload["results"][0]["yearly"], "30720.00");
     }
 }
 
@@ -291,13 +381,13 @@ fn csv_export_works() {
     assert!(stdout.contains("format,csv"));
     assert!(stdout.contains("locale,en-US"));
     assert!(stdout.contains("hours_per_day,8"));
-    assert!(stdout.contains("days_per_week,5.00"));
-    assert!(stdout.contains("weeks_per_year,52.00"));
-    assert!(stdout.contains("months_per_year,12.00"));
+    assert!(stdout.contains("days_per_week,5"));
+    assert!(stdout.contains("weeks_per_year,52"));
+    assert!(stdout.contains("months_per_year,12"));
     assert!(stdout.contains("generated_at_unix_seconds,"));
     assert!(stdout.contains("rate,weekly,monthly,yearly"));
-    assert!(stdout.contains("20.00,800.00,\"3,466.67\",\"41,600.00\""));
-    assert!(stdout.contains("25.00,\"1,000.00\",\"4,333.33\",\"52,000.00\""));
+    assert!(stdout.contains("20,800.00,3466.67,41600.00"));
+    assert!(stdout.contains("25,1000.00,4333.33,52000.00"));
 }
 
 #[test]
@@ -310,12 +400,8 @@ fn csv_export_includes_sort_metadata() {
 
     let stdout = String::from_utf8(output.stdout).expect("stdout should be utf8");
     assert!(stdout.contains("sort,rate"));
-    let twenty = stdout
-        .find("20.00,800.00,\"3,466.67\",\"41,600.00\"")
-        .unwrap();
-    let twenty_five = stdout
-        .find("25.00,\"1,000.00\",\"4,333.33\",\"52,000.00\"")
-        .unwrap();
+    let twenty = stdout.find("20,800.00,3466.67,41600.00").unwrap();
+    let twenty_five = stdout.find("25,1000.00,4333.33,52000.00").unwrap();
     assert!(twenty < twenty_five);
 }
 
@@ -336,11 +422,11 @@ fn csv_export_with_currency_works() {
 
     let stdout = String::from_utf8(output.stdout).expect("stdout should be utf8");
     assert!(stdout.contains("currency,USD"));
-    assert!(stdout.contains("USD 20.00,USD 800.00,\"USD 3,466.67\",\"USD 41,600.00\""));
+    assert!(stdout.contains("20,800.00,3466.67,41600.00"));
 }
 
 #[test]
-fn csv_export_quotes_locale_formatted_values() {
+fn csv_export_ignores_locale_for_numeric_values() {
     let output = run_paycal(&[
         "--rate", "1234.56", "--hours", "8", "--format", "csv", "--locale", "de-DE",
     ]);
@@ -349,8 +435,8 @@ fn csv_export_quotes_locale_formatted_values() {
 
     let stdout = String::from_utf8(output.stdout).expect("stdout should be utf8");
     assert!(stdout.contains("locale,de-DE"));
-    assert!(stdout.contains("days_per_week,\"5,00\""));
-    assert!(stdout.contains("\"1.234,56\",\"49.382,40\",\"213.990,40\",\"2.567.884,80\""));
+    assert!(stdout.contains("days_per_week,5"));
+    assert!(stdout.contains("1234.56,49382.40,213990.40,2567884.80"));
 }
 
 #[test]
@@ -367,8 +453,8 @@ fn json_export_works() {
     assert!(stdout.contains("\"generated_at_unix_seconds\":"));
     assert!(stdout.contains("\"schedule\""));
     assert!(stdout.contains("\"results\""));
-    assert!(stdout.contains("\"rate\": \"20.00\""));
-    assert!(stdout.contains("\"yearly\": \"52,000.00\""));
+    assert!(stdout.contains("\"rate\": \"20\""));
+    assert!(stdout.contains("\"yearly\": \"52000.00\""));
     assert!(!stdout.contains("\"hourly\""));
 }
 
@@ -383,8 +469,8 @@ fn json_export_includes_sort_metadata() {
     let stdout = String::from_utf8(output.stdout).expect("stdout should be utf8");
     assert!(stdout.contains("\"sort\": \"yearly\""));
     assert!(stdout.contains("\"format\": \"json\""));
-    let twenty = stdout.find("\"rate\": \"20.00\"").unwrap();
-    let twenty_five = stdout.find("\"rate\": \"25.00\"").unwrap();
+    let twenty = stdout.find("\"rate\": \"20\"").unwrap();
+    let twenty_five = stdout.find("\"rate\": \"25\"").unwrap();
     assert!(twenty < twenty_five);
 }
 
@@ -406,12 +492,12 @@ fn json_export_with_currency_works() {
     let stdout = String::from_utf8(output.stdout).expect("stdout should be utf8");
     assert!(stdout.contains("\"currency\": \"USD\""));
     assert!(stdout.contains("\"hours_per_day\": 8"));
-    assert!(stdout.contains("\"rate\": \"USD 20.00\""));
-    assert!(stdout.contains("\"yearly\": \"USD 52,000.00\""));
+    assert!(stdout.contains("\"rate\": \"20\""));
+    assert!(stdout.contains("\"yearly\": \"52000.00\""));
 }
 
 #[test]
-fn json_export_uses_locale_formatting() {
+fn json_export_ignores_locale_for_numeric_values() {
     let output = run_paycal(&[
         "--rate", "1234.56", "--hours", "8", "--format", "json", "--locale", "de-DE",
     ]);
@@ -420,8 +506,8 @@ fn json_export_uses_locale_formatting() {
 
     let stdout = String::from_utf8(output.stdout).expect("stdout should be utf8");
     assert!(stdout.contains("\"locale\": \"de-DE\""));
-    assert!(stdout.contains("\"rate\": \"1.234,56\""));
-    assert!(stdout.contains("\"yearly\": \"2.567.884,80\""));
+    assert!(stdout.contains("\"rate\": \"1234.56\""));
+    assert!(stdout.contains("\"yearly\": \"2567884.80\""));
 }
 
 #[test]
@@ -438,7 +524,7 @@ fn output_file_writes_csv_and_suppresses_stdout() {
     assert!(written.contains("format,csv"));
     assert!(written.contains("generated_at_unix_seconds,"));
     assert!(written.contains("rate,weekly,monthly,yearly"));
-    assert!(written.contains("20.00,800.00,\"3,466.67\",\"41,600.00\""));
+    assert!(written.contains("20,800.00,3466.67,41600.00"));
 
     let _ = fs::remove_file(path);
 }

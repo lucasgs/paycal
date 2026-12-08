@@ -130,7 +130,7 @@ fn render_csv(
     generated_at_unix_seconds: u64,
     locale: &NumberLocale,
 ) -> Result<String, String> {
-    let mut output = String::new();
+    let mut output = String::from("schema_version,1\n");
     let sorted_inputs = sorted_inputs(inputs, schedule, sort)?;
     let metadata = ExportMetadata::new(
         inputs,
@@ -149,15 +149,15 @@ fn render_csv(
     ]));
     output.push_str(&csv_record(&[
         "days_per_week",
-        &format_number(schedule.days_per_week, locale),
+        &export_decimal(schedule.days_per_week),
     ]));
     output.push_str(&csv_record(&[
         "weeks_per_year",
-        &format_number(schedule.weeks_per_year, locale),
+        &export_decimal(schedule.weeks_per_year),
     ]));
     output.push_str(&csv_record(&[
         "months_per_year",
-        &format_number(schedule.months_per_year, locale),
+        &export_decimal(schedule.months_per_year),
     ]));
     output.push_str(&csv_record(&[
         "generated_at_unix_seconds",
@@ -173,10 +173,10 @@ fn render_csv(
 
     for (input, result) in sorted_inputs {
         output.push_str(&csv_record(&[
-            &format_money(input.rate, currency, locale),
-            &format_money(result.weekly, currency, locale),
-            &format_money(result.monthly, currency, locale),
-            &format_money(result.yearly, currency, locale),
+            &export_decimal(input.rate),
+            &export_amount(result.weekly),
+            &export_amount(result.monthly),
+            &export_amount(result.yearly),
         ]));
     }
 
@@ -194,7 +194,7 @@ fn render_json(
     let sorted_inputs = sorted_inputs(inputs, schedule, sort)?;
     let rows: Vec<JsonRow> = sorted_inputs
         .into_iter()
-        .map(|(input, result)| JsonRow::from(input, result, currency, locale))
+        .map(|(input, result)| JsonRow::from(input, result))
         .collect();
     let metadata = ExportMetadata::new(
         inputs,
@@ -207,7 +207,7 @@ fn render_json(
 
     let payload = JsonExport {
         metadata: JsonMetadata::from(metadata),
-        schedule: JsonSchedule::from(schedule, locale),
+        schedule: JsonSchedule::from(schedule),
         results: rows,
     };
 
@@ -479,6 +479,7 @@ struct JsonExport {
 
 #[derive(Serialize)]
 struct JsonMetadata {
+    schema_version: u8,
     format: String,
     locale: String,
     hours_per_day: u8,
@@ -492,6 +493,7 @@ struct JsonMetadata {
 impl<'a> From<ExportMetadata<'a>> for JsonMetadata {
     fn from(metadata: ExportMetadata<'a>) -> Self {
         Self {
+            schema_version: 1,
             format: format_label(metadata.format).to_string(),
             locale: metadata.locale_code,
             hours_per_day: metadata.hours_per_day,
@@ -510,11 +512,11 @@ struct JsonSchedule {
 }
 
 impl JsonSchedule {
-    fn from(schedule: WorkSchedule, locale: &NumberLocale) -> Self {
+    fn from(schedule: WorkSchedule) -> Self {
         Self {
-            days_per_week: format_number(schedule.days_per_week, locale),
-            weeks_per_year: format_number(schedule.weeks_per_year, locale),
-            months_per_year: format_number(schedule.months_per_year, locale),
+            days_per_week: export_decimal(schedule.days_per_week),
+            weeks_per_year: export_decimal(schedule.weeks_per_year),
+            months_per_year: export_decimal(schedule.months_per_year),
         }
     }
 }
@@ -528,17 +530,24 @@ struct JsonRow {
 }
 
 impl JsonRow {
-    fn from(
-        input: PayInput,
-        result: PayBreakdown,
-        currency: Option<&str>,
-        locale: &NumberLocale,
-    ) -> Self {
+    fn from(input: PayInput, result: PayBreakdown) -> Self {
         Self {
-            rate: format_money(input.rate, currency, locale),
-            weekly: format_money(result.weekly, currency, locale),
-            monthly: format_money(result.monthly, currency, locale),
-            yearly: format_money(result.yearly, currency, locale),
+            rate: export_decimal(input.rate),
+            weekly: export_amount(result.weekly),
+            monthly: export_amount(result.monthly),
+            yearly: export_amount(result.yearly),
         }
     }
+}
+
+// Decimal strings retain precision without requiring consumers to use floating point.
+fn export_decimal(value: Decimal) -> String {
+    value.normalize().to_string()
+}
+
+fn export_amount(value: Decimal) -> String {
+    format!(
+        "{:.2}",
+        value.round_dp_with_strategy(2, rust_decimal::RoundingStrategy::MidpointNearestEven)
+    )
 }

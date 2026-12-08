@@ -27,6 +27,28 @@ cargo run -- --rate 20
 cargo run -- 20
 ```
 
+Argument rules:
+
+- Positional fields always mean `rate hours days weeks months`, in that order.
+- Named and positional arguments can fill different fields, e.g. `paycal 20 --hours 6`.
+- Supplying the same field twice, including once positionally and once by flag,
+  is an error. Named flags do not shift positional fields.
+- Repeated flags, unknown options, and missing option values are errors.
+
+Export contract (schema version 1):
+
+- CSV/JSON use a dot decimal separator, without grouping or currency prefixes.
+  Currency and locale remain metadata; table output uses them for display.
+- JSON decimals are strings to avoid floating-point precision loss.
+- Rates and schedule values preserve input precision, removing trailing zeros.
+  Weekly, monthly, and yearly amounts round to two decimals, with midpoint ties
+  rounded to the nearest even digit. Calculations use unrounded intermediate values.
+- JSON stores `schema_version` in metadata. CSV begins with `schema_version,1`,
+  followed by metadata records, then the `rate,weekly,monthly,yearly` header and data.
+  CSV uses commas and quotes fields containing commas, quotes, or newlines.
+- This replaces the previous unversioned, localized export values. Consumers should
+  check the schema version before reading results.
+
 Multi-rate with shared hours:
 
 ```bash
@@ -127,17 +149,18 @@ cargo run -- --rate 25,20 --hours 8 --format csv --sort rate
 ```
 
 ```text
+schema_version,1
 format,csv
 locale,en-US
 hours_per_day,8
-days_per_week,5.00
-weeks_per_year,52.00
-months_per_year,12.00
+days_per_week,5
+weeks_per_year,52
+months_per_year,12
 generated_at_unix_seconds,1712345678
 sort,rate
 rate,weekly,monthly,yearly
-20.00,800.00,"3,466.67","41,600.00"
-25.00,"1,000.00","4,333.33","52,000.00"
+20,800.00,3466.67,41600.00
+25,1000.00,4333.33,52000.00
 ```
 
 JSON output with metadata:
@@ -149,6 +172,7 @@ cargo run -- --rate 25,20 --hours 8 --format json --sort yearly
 ```json
 {
   "metadata": {
+    "schema_version": 1,
     "format": "json",
     "locale": "en-US",
     "hours_per_day": 8,
@@ -156,22 +180,22 @@ cargo run -- --rate 25,20 --hours 8 --format json --sort yearly
     "sort": "yearly"
   },
   "schedule": {
-    "days_per_week": "5.00",
-    "weeks_per_year": "52.00",
-    "months_per_year": "12.00"
+    "days_per_week": "5",
+    "weeks_per_year": "52",
+    "months_per_year": "12"
   },
   "results": [
     {
-      "rate": "20.00",
+      "rate": "20",
       "weekly": "800.00",
-      "monthly": "3,466.67",
-      "yearly": "41,600.00"
+      "monthly": "3466.67",
+      "yearly": "41600.00"
     },
     {
-      "rate": "25.00",
-      "weekly": "1,000.00",
-      "monthly": "4,333.33",
-      "yearly": "52,000.00"
+      "rate": "25",
+      "weekly": "1000.00",
+      "monthly": "4333.33",
+      "yearly": "52000.00"
     }
   ]
 }

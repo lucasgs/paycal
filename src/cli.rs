@@ -30,10 +30,19 @@ pub enum SortBy {
 )]
 struct CliArgs {
     /// Hourly rates, separated by commas (use a dot for decimals)
-    #[arg(long, value_name = "RATE[,RATE...]", allow_hyphen_values = true)]
+    #[arg(
+        long,
+        value_name = "RATE[,RATE...]",
+        allow_negative_numbers = true,
+        conflicts_with = "positional_rate"
+    )]
     rate: Option<String>,
     /// Whole hours worked per day, from 0 to 24 (default: 8)
-    #[arg(long = "hours", value_name = "HOURS_PER_DAY")]
+    #[arg(
+        long = "hours",
+        value_name = "HOURS_PER_DAY",
+        conflicts_with = "positional_hours_per_day"
+    )]
     hours_per_day: Option<u8>,
     /// Output format
     #[arg(long, value_enum, default_value_t = OutputFormat::Table)]
@@ -41,7 +50,7 @@ struct CliArgs {
     /// Currency label or symbol to display; does not convert amounts
     #[arg(long, value_name = "CURRENCY")]
     currency: Option<String>,
-    /// Number formatting locale, e.g. en-US or de-DE (defaults to environment)
+    /// Table number formatting locale, e.g. en-US or de-DE (defaults to environment)
     #[arg(long, value_name = "LOCALE")]
     locale: Option<String>,
     /// Write output to a file instead of stdout
@@ -53,36 +62,51 @@ struct CliArgs {
     /// Working days per week (default: 5; positive decimals accepted)
     #[arg(
         long = "days-per-week",
+        conflicts_with = "positional_days_per_week",
         value_name = "DAYS",
-        allow_hyphen_values = true
+        allow_negative_numbers = true
     )]
     days_per_week: Option<Decimal>,
     /// Working weeks per year (default: 52; positive decimals accepted)
     #[arg(
         long = "weeks-per-year",
+        conflicts_with = "positional_weeks_per_year",
         value_name = "WEEKS",
-        allow_hyphen_values = true
+        allow_negative_numbers = true
     )]
     weeks_per_year: Option<Decimal>,
     /// Months per year (default: 12; positive decimals accepted)
     #[arg(
         long = "months-per-year",
+        conflicts_with = "positional_months_per_year",
         value_name = "MONTHS",
-        allow_hyphen_values = true
+        allow_negative_numbers = true
     )]
     months_per_year: Option<Decimal>,
-    #[arg(value_name = "RATE[,RATE...]", hide = true, allow_hyphen_values = true)]
+    #[arg(
+        value_name = "RATE[,RATE...]",
+        hide = true,
+        allow_negative_numbers = true
+    )]
     positional_rate: Option<String>,
     #[arg(value_name = "HOURS_PER_DAY", hide = true)]
     positional_hours_per_day: Option<u8>,
-    #[arg(value_name = "DAYS_PER_WEEK", hide = true, allow_hyphen_values = true)]
+    #[arg(
+        value_name = "DAYS_PER_WEEK",
+        hide = true,
+        allow_negative_numbers = true
+    )]
     positional_days_per_week: Option<Decimal>,
-    #[arg(value_name = "WEEKS_PER_YEAR", hide = true, allow_hyphen_values = true)]
+    #[arg(
+        value_name = "WEEKS_PER_YEAR",
+        hide = true,
+        allow_negative_numbers = true
+    )]
     positional_weeks_per_year: Option<Decimal>,
     #[arg(
         value_name = "MONTHS_PER_YEAR",
         hide = true,
-        allow_hyphen_values = true
+        allow_negative_numbers = true
     )]
     positional_months_per_year: Option<Decimal>,
 }
