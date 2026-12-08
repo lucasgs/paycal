@@ -4,7 +4,7 @@ use rust_decimal::Decimal;
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PayInput {
     pub rate: Decimal,
-    pub hours_per_day: u8,
+    pub hours_per_day: Decimal,
 }
 
 /// Configurable schedule assumptions used in pay calculations.
@@ -40,7 +40,8 @@ impl PayInput {
         self,
         schedule: WorkSchedule,
     ) -> Result<PayBreakdown, &'static str> {
-        let hours_per_week = Decimal::from(self.hours_per_day)
+        let hours_per_week = self
+            .hours_per_day
             .checked_mul(schedule.days_per_week)
             .ok_or("hours per week exceed the supported numeric range")?;
 
@@ -85,11 +86,24 @@ mod tests {
     use super::{PayInput, WorkSchedule};
 
     #[test]
+    fn calculates_fractional_hours_without_truncation() {
+        let result = PayInput {
+            rate: dec!(20),
+            hours_per_day: dec!(7.5),
+        }
+        .calculate()
+        .unwrap();
+        assert_eq!(result.weekly, dec!(750));
+        assert_eq!(result.monthly, dec!(3250));
+        assert_eq!(result.yearly, dec!(39000));
+    }
+
+    #[test]
     fn rejects_nonpositive_months_without_panicking() {
         for months_per_year in [Decimal::ZERO, dec!(-1)] {
             let result = PayInput {
                 rate: dec!(20),
-                hours_per_day: 8,
+                hours_per_day: dec!(8),
             }
             .calculate_with_schedule(WorkSchedule {
                 months_per_year,
@@ -103,7 +117,7 @@ mod tests {
     fn accepts_maximum_representable_pay() {
         let result = PayInput {
             rate: Decimal::MAX,
-            hours_per_day: 1,
+            hours_per_day: dec!(1),
         }
         .calculate_with_schedule(WorkSchedule {
             days_per_week: Decimal::ONE,
@@ -120,7 +134,7 @@ mod tests {
     fn calculate_round_case() {
         let data = PayInput {
             rate: dec!(10.0),
-            hours_per_day: 8,
+            hours_per_day: dec!(8),
         };
 
         let res = data.calculate().unwrap();
@@ -135,7 +149,7 @@ mod tests {
     fn calculate_complex_case() {
         let data = PayInput {
             rate: dec!(39.5),
-            hours_per_day: 8,
+            hours_per_day: dec!(8),
         };
 
         let res = data.calculate().unwrap();
@@ -150,7 +164,7 @@ mod tests {
     fn calculate_zero_rate_case() {
         let data = PayInput {
             rate: dec!(0.0),
-            hours_per_day: 8,
+            hours_per_day: dec!(8),
         };
 
         let res = data.calculate().unwrap();
@@ -165,7 +179,7 @@ mod tests {
     fn calculate_zero_hours_case() {
         let data = PayInput {
             rate: dec!(10.0),
-            hours_per_day: 0,
+            hours_per_day: dec!(0),
         };
 
         let res = data.calculate().unwrap();
@@ -180,7 +194,7 @@ mod tests {
     fn calculate_with_custom_schedule() {
         let data = PayInput {
             rate: dec!(20.0),
-            hours_per_day: 8,
+            hours_per_day: dec!(8),
         };
 
         let res = data
@@ -201,7 +215,7 @@ mod tests {
     fn calculate_decimal_rate_case() {
         let data = PayInput {
             rate: dec!(22.75),
-            hours_per_day: 7,
+            hours_per_day: dec!(7),
         };
 
         let res = data.calculate().unwrap();
@@ -216,7 +230,7 @@ mod tests {
     fn calculate_large_input_case() {
         let data = PayInput {
             rate: dec!(9999.99),
-            hours_per_day: 24,
+            hours_per_day: dec!(24),
         };
 
         let res = data.calculate().unwrap();

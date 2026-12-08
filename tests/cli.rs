@@ -25,6 +25,51 @@ fn temp_output_path(extension: &str) -> String {
 }
 
 #[test]
+fn fractional_hours_work_in_both_argument_forms_and_all_formats() {
+    for args in [vec!["--rate", "20", "--hours", "7.5"], vec!["20", "7.5"]] {
+        for format in ["table", "csv", "json"] {
+            let mut args = args.clone();
+            args.extend(["--format", format]);
+            let output = run_paycal(&args);
+            assert!(output.status.success(), "{args:?}: {output:?}");
+            let stdout = String::from_utf8(output.stdout).unwrap();
+            match format {
+                "json" => {
+                    let payload: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+                    assert_eq!(payload["metadata"]["schema_version"], 2);
+                    assert_eq!(payload["metadata"]["hours_per_day"], "7.5");
+                    assert_eq!(payload["results"][0]["weekly"], "750.00");
+                    assert_eq!(payload["results"][0]["monthly"], "3250.00");
+                    assert_eq!(payload["results"][0]["yearly"], "39000.00");
+                }
+                "csv" => {
+                    assert!(stdout.contains("hours_per_day,7.5\n"));
+                    assert!(stdout.contains("20,750.00,3250.00,39000.00\n"));
+                }
+                _ => assert!(stdout.contains("| 20.00 | 750.00 | 3,250.00 | 39,000.00 |")),
+            }
+        }
+    }
+}
+
+#[test]
+fn decimal_hours_validate_range_and_preserve_precision() {
+    for hours in ["-0.1", "24.01", "abc", "NaN", "inf"] {
+        for args in [vec!["20", hours], vec!["--rate", "20", "--hours", hours]] {
+            let output = run_paycal(&args);
+            assert!(!output.status.success(), "{args:?}");
+            assert!(output.stdout.is_empty());
+        }
+    }
+    for hours in ["0", "24", "0.00001", "23.99999"] {
+        let output = run_paycal(&["20", hours, "--format", "json"]);
+        assert!(output.status.success(), "{hours}: {output:?}");
+        let payload: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(payload["metadata"]["hours_per_day"], hours);
+    }
+}
+
+#[test]
 fn exports_preserve_inputs_and_round_pay_with_midpoint_to_even() {
     let args = [
         "--rate",
@@ -43,7 +88,7 @@ fn exports_preserve_inputs_and_round_pay_with_midpoint_to_even() {
     let output = run_paycal(&json_args);
     assert!(output.status.success());
     let payload: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
-    assert_eq!(payload["metadata"]["schema_version"], 1);
+    assert_eq!(payload["metadata"]["schema_version"], 2);
     assert_eq!(payload["schedule"]["months_per_year"], "1.00001");
     assert_eq!(payload["results"][0]["rate"], "1.005");
     assert_eq!(payload["results"][0]["weekly"], "1.00");
@@ -53,7 +98,7 @@ fn exports_preserve_inputs_and_round_pay_with_midpoint_to_even() {
     let output = run_paycal(&csv_args);
     assert!(output.status.success());
     let csv = String::from_utf8(output.stdout).unwrap();
-    assert!(csv.starts_with("schema_version,1\n"));
+    assert!(csv.starts_with("schema_version,2\n"));
     assert!(csv.contains("months_per_year,1.00001\n"));
     assert!(csv.contains("1.005,1.00,1.00,1.00\n"));
     assert!(csv.contains("1.015,1.02,1.01,1.02\n"));
@@ -111,7 +156,7 @@ fn mixed_arguments_fill_distinct_fields_without_shifting_positions() {
     ]);
     assert!(output.status.success(), "{output:?}");
     let payload: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
-    assert_eq!(payload["metadata"]["hours_per_day"], 6);
+    assert_eq!(payload["metadata"]["hours_per_day"], "6");
 }
 
 #[test]
@@ -192,7 +237,7 @@ fn omitted_hours_default_to_eight_and_explicit_hours_take_precedence() {
         let output = run_paycal(&args);
         assert!(output.status.success(), "{args:?}: {output:?}");
         let payload: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
-        assert_eq!(payload["metadata"]["hours_per_day"], hours);
+        assert_eq!(payload["metadata"]["hours_per_day"], hours.to_string());
     }
 }
 
@@ -449,7 +494,7 @@ fn json_export_works() {
     assert!(stdout.contains("\"metadata\""));
     assert!(stdout.contains("\"format\": \"json\""));
     assert!(stdout.contains("\"locale\": \"en-US\""));
-    assert!(stdout.contains("\"hours_per_day\": 8"));
+    assert!(stdout.contains("\"hours_per_day\": \"8\""));
     assert!(stdout.contains("\"generated_at_unix_seconds\":"));
     assert!(stdout.contains("\"schedule\""));
     assert!(stdout.contains("\"results\""));
@@ -491,7 +536,7 @@ fn json_export_with_currency_works() {
 
     let stdout = String::from_utf8(output.stdout).expect("stdout should be utf8");
     assert!(stdout.contains("\"currency\": \"USD\""));
-    assert!(stdout.contains("\"hours_per_day\": 8"));
+    assert!(stdout.contains("\"hours_per_day\": \"8\""));
     assert!(stdout.contains("\"rate\": \"20\""));
     assert!(stdout.contains("\"yearly\": \"52000.00\""));
 }

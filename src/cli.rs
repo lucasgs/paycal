@@ -37,13 +37,14 @@ struct CliArgs {
         conflicts_with = "positional_rate"
     )]
     rate: Option<String>,
-    /// Whole hours worked per day, from 0 to 24 (default: 8)
+    /// Hours worked per day (decimals accepted), from 0 to 24 (default: 8)
     #[arg(
         long = "hours",
         value_name = "HOURS_PER_DAY",
+        allow_negative_numbers = true,
         conflicts_with = "positional_hours_per_day"
     )]
-    hours_per_day: Option<u8>,
+    hours_per_day: Option<Decimal>,
     /// Output format
     #[arg(long, value_enum, default_value_t = OutputFormat::Table)]
     format: OutputFormat,
@@ -89,8 +90,12 @@ struct CliArgs {
         allow_negative_numbers = true
     )]
     positional_rate: Option<String>,
-    #[arg(value_name = "HOURS_PER_DAY", hide = true)]
-    positional_hours_per_day: Option<u8>,
+    #[arg(
+        value_name = "HOURS_PER_DAY",
+        hide = true,
+        allow_negative_numbers = true
+    )]
+    positional_hours_per_day: Option<Decimal>,
     #[arg(
         value_name = "DAYS_PER_WEEK",
         hide = true,
@@ -156,8 +161,8 @@ where
     let hours_per_day = parsed
         .hours_per_day
         .or(parsed.positional_hours_per_day)
-        .unwrap_or(8);
-    if hours_per_day > 24 {
+        .unwrap_or(Decimal::from(8));
+    if hours_per_day < Decimal::ZERO || hours_per_day > Decimal::from(24) {
         return Err("hours_per_day must be between 0 and 24".to_string());
     }
 
@@ -341,11 +346,11 @@ mod tests {
                 inputs: vec![
                     PayInput {
                         rate: dec!(20.0),
-                        hours_per_day: 8,
+                        hours_per_day: dec!(8),
                     },
                     PayInput {
                         rate: dec!(25.0),
-                        hours_per_day: 8,
+                        hours_per_day: dec!(8),
                     },
                 ],
                 schedule: WorkSchedule::default(),
@@ -376,11 +381,11 @@ mod tests {
                 inputs: vec![
                     PayInput {
                         rate: dec!(20.0),
-                        hours_per_day: 8,
+                        hours_per_day: dec!(8),
                     },
                     PayInput {
                         rate: dec!(25.0),
-                        hours_per_day: 8,
+                        hours_per_day: dec!(8),
                     },
                 ],
                 schedule: WorkSchedule::default(),
@@ -411,11 +416,11 @@ mod tests {
                 inputs: vec![
                     PayInput {
                         rate: dec!(20.0),
-                        hours_per_day: 8,
+                        hours_per_day: dec!(8),
                     },
                     PayInput {
                         rate: dec!(25.0),
-                        hours_per_day: 8,
+                        hours_per_day: dec!(8),
                     },
                 ],
                 schedule: WorkSchedule::default(),
@@ -446,11 +451,11 @@ mod tests {
                 inputs: vec![
                     PayInput {
                         rate: dec!(20.0),
-                        hours_per_day: 8,
+                        hours_per_day: dec!(8),
                     },
                     PayInput {
                         rate: dec!(25.0),
-                        hours_per_day: 8,
+                        hours_per_day: dec!(8),
                     },
                 ],
                 schedule: WorkSchedule::default(),
@@ -481,11 +486,11 @@ mod tests {
                 inputs: vec![
                     PayInput {
                         rate: dec!(20.0),
-                        hours_per_day: 8,
+                        hours_per_day: dec!(8),
                     },
                     PayInput {
                         rate: dec!(25.0),
-                        hours_per_day: 8,
+                        hours_per_day: dec!(8),
                     },
                 ],
                 schedule: WorkSchedule::default(),
@@ -520,11 +525,11 @@ mod tests {
                 inputs: vec![
                     PayInput {
                         rate: dec!(20.0),
-                        hours_per_day: 8,
+                        hours_per_day: dec!(8),
                     },
                     PayInput {
                         rate: dec!(25.0),
-                        hours_per_day: 8,
+                        hours_per_day: dec!(8),
                     },
                 ],
                 schedule: WorkSchedule {
@@ -558,11 +563,11 @@ mod tests {
                 inputs: vec![
                     PayInput {
                         rate: dec!(20.0),
-                        hours_per_day: 8,
+                        hours_per_day: dec!(8),
                     },
                     PayInput {
                         rate: dec!(25.0),
-                        hours_per_day: 8,
+                        hours_per_day: dec!(8),
                     },
                 ],
                 schedule: WorkSchedule {
@@ -639,11 +644,11 @@ mod tests {
                 inputs: vec![
                     PayInput {
                         rate: dec!(22.75),
-                        hours_per_day: 7,
+                        hours_per_day: dec!(7),
                     },
                     PayInput {
                         rate: dec!(30.50),
-                        hours_per_day: 7,
+                        hours_per_day: dec!(7),
                     },
                 ],
                 schedule: WorkSchedule::default(),
@@ -674,11 +679,11 @@ mod tests {
                 inputs: vec![
                     PayInput {
                         rate: dec!(20.0),
-                        hours_per_day: 8,
+                        hours_per_day: dec!(8),
                     },
                     PayInput {
                         rate: dec!(25.0),
-                        hours_per_day: 8,
+                        hours_per_day: dec!(8),
                     },
                 ],
                 schedule: WorkSchedule::default(),
@@ -699,7 +704,7 @@ mod tests {
                 panic!("expected calculation");
             };
             assert_eq!(inputs.len(), 2);
-            assert!(inputs.iter().all(|input| input.hours_per_day == 8));
+            assert!(inputs.iter().all(|input| input.hours_per_day == dec!(8)));
         }
     }
 }

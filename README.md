@@ -20,6 +20,8 @@ Preferred named-flag form:
 cargo run -- --rate 20 --hours 8
 ```
 
+Hours accept decimals from 0 to 24, using a dot separator, e.g.
+`paycal --rate 20 --hours 7.5` or `paycal 20 7.5`.
 Hours default to 8 per day when omitted, in both named and positional forms:
 
 ```bash
@@ -35,15 +37,18 @@ Argument rules:
   is an error. Named flags do not shift positional fields.
 - Repeated flags, unknown options, and missing option values are errors.
 
-Export contract (schema version 1):
+Export contract (schema version 2):
 
 - CSV/JSON use a dot decimal separator, without grouping or currency prefixes.
   Currency and locale remain metadata; table output uses them for display.
-- JSON decimals are strings to avoid floating-point precision loss.
+- JSON decimals, including `metadata.hours_per_day`, are strings to avoid floating-point precision loss.
+  Schema version 2 changes hours from the version 1 integer to a decimal string;
+  CSV hours can also contain fractional values. Library `PayInput.hours_per_day`
+  now uses `Decimal` instead of `u8`.
 - Rates and schedule values preserve input precision, removing trailing zeros.
   Weekly, monthly, and yearly amounts round to two decimals, with midpoint ties
   rounded to the nearest even digit. Calculations use unrounded intermediate values.
-- JSON stores `schema_version` in metadata. CSV begins with `schema_version,1`,
+- JSON stores `schema_version` in metadata. CSV begins with `schema_version,2`,
   followed by metadata records, then the `rate,weekly,monthly,yearly` header and data.
   CSV uses commas and quotes fields containing commas, quotes, or newlines.
 - This replaces the previous unversioned, localized export values. Consumers should
@@ -149,7 +154,7 @@ cargo run -- --rate 25,20 --hours 8 --format csv --sort rate
 ```
 
 ```text
-schema_version,1
+schema_version,2
 format,csv
 locale,en-US
 hours_per_day,8
@@ -172,10 +177,10 @@ cargo run -- --rate 25,20 --hours 8 --format json --sort yearly
 ```json
 {
   "metadata": {
-    "schema_version": 1,
+    "schema_version": 2,
     "format": "json",
     "locale": "en-US",
-    "hours_per_day": 8,
+    "hours_per_day": "8",
     "generated_at_unix_seconds": 1712345678,
     "sort": "yearly"
   },

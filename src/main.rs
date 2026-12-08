@@ -130,7 +130,7 @@ fn render_csv(
     generated_at_unix_seconds: u64,
     locale: &NumberLocale,
 ) -> Result<String, String> {
-    let mut output = String::from("schema_version,1\n");
+    let mut output = String::from("schema_version,2\n");
     let sorted_inputs = sorted_inputs(inputs, schedule, sort)?;
     let metadata = ExportMetadata::new(
         inputs,
@@ -145,7 +145,7 @@ fn render_csv(
     output.push_str(&csv_record(&["locale", &metadata.locale_code]));
     output.push_str(&csv_record(&[
         "hours_per_day",
-        &metadata.hours_per_day.to_string(),
+        &export_decimal(metadata.hours_per_day),
     ]));
     output.push_str(&csv_record(&[
         "days_per_week",
@@ -444,7 +444,7 @@ fn canonicalize_locale_code(code: &str) -> String {
 struct ExportMetadata<'a> {
     format: OutputFormat,
     locale_code: String,
-    hours_per_day: u8,
+    hours_per_day: Decimal,
     currency: Option<&'a str>,
     sort: Option<SortBy>,
     generated_at_unix_seconds: u64,
@@ -462,7 +462,9 @@ impl<'a> ExportMetadata<'a> {
         Self {
             format,
             locale_code: locale.code.clone(),
-            hours_per_day: inputs.first().map_or(0, |input| input.hours_per_day),
+            hours_per_day: inputs
+                .first()
+                .map_or(Decimal::ZERO, |input| input.hours_per_day),
             currency,
             sort,
             generated_at_unix_seconds,
@@ -482,7 +484,7 @@ struct JsonMetadata {
     schema_version: u8,
     format: String,
     locale: String,
-    hours_per_day: u8,
+    hours_per_day: String,
     generated_at_unix_seconds: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     currency: Option<String>,
@@ -493,10 +495,10 @@ struct JsonMetadata {
 impl<'a> From<ExportMetadata<'a>> for JsonMetadata {
     fn from(metadata: ExportMetadata<'a>) -> Self {
         Self {
-            schema_version: 1,
+            schema_version: 2,
             format: format_label(metadata.format).to_string(),
             locale: metadata.locale_code,
-            hours_per_day: metadata.hours_per_day,
+            hours_per_day: export_decimal(metadata.hours_per_day),
             generated_at_unix_seconds: metadata.generated_at_unix_seconds,
             currency: metadata.currency.map(str::to_string),
             sort: metadata.sort.map(|sort| sort_label(sort).to_string()),
